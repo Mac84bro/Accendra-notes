@@ -810,8 +810,12 @@
     if (!html) { el.classList.remove('show'); return; }
     el.innerHTML = html; el.classList.add('show'); hydrateIcons(el);
   }
+  var lastAdded = '';
   function voicePill(partial) {
-    pill('<span class="dot"></span><span class="pt">' + (partial ? esc(partial) : 'Listening… start talking') + '</span><button class="btn sm o" id="vStop">Stop</button>');
+    var txt = partial ? esc(partial) : lastAdded ? '<span class="was">…' + esc(lastAdded.slice(-70)) + '</span>' : 'Listening… start talking';
+    var pt = $('#speechPill .pt');
+    if (pt && $('#vStop')) { pt.innerHTML = txt; return; }   // update in place, no flashing
+    pill('<span class="dot"></span><span class="pt">' + txt + '</span><button class="btn sm o" id="vStop">Stop</button>');
     $('#vStop').addEventListener('click', stopVoice);
   }
   function startVoice() {
@@ -823,13 +827,14 @@
       var m = N.voiceMode();
       if (m === 'none') { toast('Voice typing needs the Google app on this phone'); return; }
       voiceOn = true;
+      lastAdded = '';
       if (m === 'intent') picking = true; else voicePill('');
       N.voiceStart();
       return;
     }
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast('Voice typing is not available here. Use the mic on your keyboard.'); return; }
-    voiceOn = true; voicePill('');
+    voiceOn = true; lastAdded = ''; voicePill('');
     webRec = new SR(); webRec.continuous = true; webRec.interimResults = true; webRec.lang = navigator.language || 'en-US';
     webRec.onresult = function (e) {
       var interim = '';
@@ -871,9 +876,9 @@
     saveSel(); commitEdits();
   }
   window.voiceEvent = function (type, text) {
-    if (type === 'final') { insertSpoken(text); if (voiceOn && !picking) voicePill(''); return; }
+    if (type === 'final') { insertSpoken(text); lastAdded = String(text || '').trim(); if (voiceOn && !picking) voicePill(''); return; }
     if (type === 'partial') { if (voiceOn) voicePill(text); return; }
-    if (type === 'ready') { if (voiceOn) voicePill(''); return; }
+    if (type === 'ready') { return; }
     if (type === 'end') { picking = false; if (voiceOn) { voiceOn = false; pill(''); } return; }
     voiceOn = false; picking = false; pill('');
     if (webRec) { var r = webRec; webRec = null; try { r.abort(); } catch (x) {} }

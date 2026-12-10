@@ -484,3 +484,4 @@ textarea.fld { min-height: 90px; resize: vertical; font: inherit; }
 .srcpick { display: grid; gap: 10px; margin: 4px 0 12px; }
 .srcpick .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin: 0; min-height: 50px; font-size: 16px; }
 .srcpick .btn svg { width: 22px; height: 22px; }
+#speechPill .was { opacity: .65; font-style: italic; }
