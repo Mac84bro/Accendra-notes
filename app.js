@@ -810,14 +810,21 @@
     if (!html) { el.classList.remove('show'); return; }
     el.innerHTML = html; el.classList.add('show'); hydrateIcons(el);
   }
-  var lastAdded = '';
+  var lastAdded = '', vState = 'wait', vTicked = false, vEndT = null;
+  // wait = mic warming up (grey dot), live = speak now (orange dot), finishing = writing the last words after Stop
   function voicePill(partial) {
-    var txt = partial ? esc(partial) : lastAdded ? '<span class="was">…' + esc(lastAdded.slice(-70)) + '</span>' : 'Listening… start talking';
-    var pt = $('#speechPill .pt');
-    if (pt && $('#vStop')) { pt.innerHTML = txt; return; }   // update in place, no flashing
-    pill('<span class="dot"></span><span class="pt">' + txt + '</span><button class="btn sm o" id="vStop">Stop</button>');
-    $('#vStop').addEventListener('click', stopVoice);
+    var txt = partial ? esc(partial) : vState === 'live' ? '<b>Speak now</b>' : vState === 'finishing' ? 'Writing your last words…' : 'One moment…';
+    if (!partial && lastAdded && vState !== 'finishing') txt += ' <span class="was">…' + esc(lastAdded.slice(-50)) + '</span>';
+    var el = $('#speechPill');
+    if (!$('#vStop', el)) {
+      pill('<span class="dot"></span><span class="pt"></span><button class="btn sm o" id="vStop">Stop</button>');
+      $('#vStop').addEventListener('click', function () { if (vState === 'finishing') endVoiceUi(); else stopVoice(); });
+    }
+    $('.pt', el).innerHTML = txt;
+    $('.dot', el).className = 'dot ' + (partial ? 'live' : vState);
+    $('#vStop').textContent = vState === 'finishing' ? 'Close' : 'Stop';
   }
+  function endVoiceUi() { clearTimeout(vEndT); voiceOn = false; vState = 'wait'; pill(''); commitEdits(); save(); }
   function startVoice() {
     if (voiceOn) { stopVoice(); return; }
     stopReading();
@@ -827,15 +834,17 @@
       var m = N.voiceMode();
       if (m === 'none') { toast('Voice typing needs the Google app on this phone'); return; }
       voiceOn = true;
-      lastAdded = '';
+      lastAdded = ''; vState = 'wait'; vTicked = false;
       if (m === 'intent') picking = true; else voicePill('');
       N.voiceStart();
       return;
     }
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast('Voice typing is not available here. Use the mic on your keyboard.'); return; }
-    voiceOn = true; lastAdded = ''; voicePill('');
-    webRec = new SR(); webRec.continuous = true; webRec.interimResults = true; webRec.lang = navigator.language || 'en-US';
+    voiceOn = true; lastAdded = ''; vState = 'wait'; vTicked = false; voicePill('');
+    webRec = new SR();
+    webRec.onstart = function () { window.voiceEvent('ready', ''); };
+    webRec.onaudiostart = function () { window.voiceEvent('ready', ''); }; webRec.continuous = true; webRec.interimResults = true; webRec.lang = navigator.language || 'en-US';
     webRec.onresult = function (e) {
       var interim = '';
       for (var i = e.resultIndex; i < e.results.length; i++) {
@@ -849,11 +858,11 @@
     try { webRec.start(); } catch (x) { voiceOn = false; pill(''); toast('Could not start voice typing'); }
   }
   function stopVoice() {
-    if (!voiceOn) return;
-    voiceOn = false; pill('');
+    if (!voiceOn || vState === 'finishing') return;
+    vState = 'finishing'; voicePill('');
+    clearTimeout(vEndT); vEndT = setTimeout(endVoiceUi, 6000);   // never leave the bar stuck
     if (window.Android && N.voiceStop) N.voiceStop();
     if (webRec) { var r = webRec; webRec = null; try { r.stop(); } catch (x) {} }
-    commitEdits(); save();
   }
   // Puts spoken words at the cursor. "new line" and "new paragraph" start new lines.
   function insertSpoken(t) {
@@ -878,9 +887,13 @@
   window.voiceEvent = function (type, text) {
     if (type === 'final') { insertSpoken(text); lastAdded = String(text || '').trim(); if (voiceOn && !picking) voicePill(''); return; }
     if (type === 'partial') { if (voiceOn) voicePill(text); return; }
-    if (type === 'ready') { return; }
-    if (type === 'end') { picking = false; if (voiceOn) { voiceOn = false; pill(''); } return; }
-    voiceOn = false; picking = false; pill('');
+    if (type === 'wait') { if (voiceOn && vState !== 'finishing') { vState = 'wait'; voicePill(''); } return; }
+    if (type === 'ready') {
+      if (voiceOn && vState !== 'finishing') { vState = 'live'; voicePill(''); if (!vTicked) { vTicked = true; try { navigator.vibrate && navigator.vibrate(25); } catch (x) {} } }
+      return;
+    }
+    if (type === 'end') { picking = false; if (voiceOn) endVoiceUi(); return; }
+    clearTimeout(vEndT); voiceOn = false; vState = 'wait'; picking = false; pill('');
     if (webRec) { var r = webRec; webRec = null; try { r.abort(); } catch (x) {} }
     if (type === 'denied') {
       dialog({ title: 'Microphone is off', text: 'Voice typing needs permission to use the microphone. Turn it on for Accendra Notes in your phone settings.', ok: N.openAppSettings ? 'Open settings' : 'OK', cancel: N.openAppSettings ? 'Not now' : false })
@@ -1688,7 +1701,7 @@
   // ---------- back button & lifecycle (called from Android) ----------
   window.appBack = function () {
     if ($('#ring').classList.contains('show')) { stopRing(); return true; }
-    if (voiceOn) { stopVoice(); return true; }
+    if (voiceOn) { if (vState === 'finishing') endVoiceUi(); else stopVoice(); return true; }
     if (reading) { stopReading(); return true; }
     if ($('#viewer').classList.contains('show')) { closeViewer(); return true; }
     if ($('#dialog').classList.contains('show')) { finish(false); return true; }
