@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Accendra Notes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Accendra">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#14285f">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="desk">
+
+  <!-- Notebook (sits under the cover) -->
+  <section id="book" class="screen">
+    <div class="leather"></div>
+    <header id="topbar">
+      <button class="ib" id="btnCover" aria-label="Close notebook" data-icon="book"></button>
+      <div id="tabTitle"></div>
+      <button class="ib" id="btnLock" aria-label="Lock private section" data-icon="lock"></button>
+      <button class="ib" id="btnSearch" aria-label="Search" data-icon="search"></button>
+      <button class="ib" id="btnBookmarks" aria-label="Bookmarks" data-icon="bookmark"></button>
+      <button class="ib" id="btnContacts" aria-label="Contacts" data-icon="contacts"></button>
+      <button class="ib" id="btnAlarms" aria-label="Alarms" data-icon="alarm"></button>
+      <button class="ib" id="btnMenu" aria-label="More" data-icon="more"></button>
+    </header>
+    <div id="padWrap">
+      <div id="pad">
+        <div class="spiral"></div>
+        <div id="stage"></div>
+      </div>
+      <nav id="tabs"></nav>
+    </div>
+    <div id="fmtbar">
+      <button class="fb" id="fHi" data-icon="highlight"><span id="hiSwatch"></span></button>
+      <button class="fb" id="fHiPick" data-icon="caret"></button>
+      <button class="fb" id="fBold" data-icon="bold"></button>
+      <button class="fb" id="fList" data-icon="list"></button>
+      <button class="fb" id="fCheck" data-icon="check"></button>
+      <button class="fb" id="fImg" data-icon="image"></button>
+      <button class="fb" id="fAuto" data-icon="bolt"></button>
+      <button class="fb" id="fContact" data-icon="contacts"></button>
+      <button class="fb" id="fDate" data-icon="clock"></button>
+      <button class="fb" id="fDone" data-icon="down"></button>
+    </div>
+  </section>
+
+  <!-- Cover: full-screen leather notepad cover -->
+  <section id="cover" class="screen">
+    <svg id="coverArt" viewBox="0 0 100 200" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <pattern id="hex" width="6" height="5.2" patternUnits="userSpaceOnUse" patternTransform="scale(.9 .45)">
+          <path d="M1.5 0h3L6 2.6 4.5 5.2h-3L0 2.6z" fill="none" stroke="#fff" stroke-width=".25"/>
+        </pattern>
+        <linearGradient id="hexFade" x1="0" y1="0" x2="1" y2="1">
+          <stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/>
+        </linearGradient>
+        <mask id="hexMask"><rect width="100" height="200" fill="url(#hexFade)"/></mask>
+      </defs>
+      <rect width="100" height="200" fill="#f3f4f6"/>
+      <path d="M0 0H74C44 8 16 26 0 50Z" fill="#14285f"/>
+      <path d="M0 50C16 26 44 8 74 0H86C52 9 20 30 0 62Z" fill="#f06414"/>
+      <path d="M0 66C22 34 54 12 92 0H94C56 13 24 36 0 69Z" fill="#c9ced8"/>
+      <path d="M0 166C36 150 72 128 100 94V103C72 136 36 157 0 173Z" fill="#f06414"/>
+      <path d="M0 177C36 161 72 140 100 108V200H0Z" fill="#14285f"/>
+      <path d="M0 177C36 161 72 140 100 108V200H0Z" fill="url(#hex)" mask="url(#hexMask)" opacity=".18"/>
+    </svg>
+    <div class="leather"></div>
+    <div class="leather sheen"></div>
+    <div class="stitch"></div>
+    <div class="spiral cover-spiral"></div>
+    <div id="coverBrand">
+      <img src="logo.webp" alt="Accendra Health" draggable="false">
+      <div class="shine" id="shine"></div>
+      <div id="coverTitle">Notes</div>
+    </div>
+    <div id="coverVersion">Version …</div>
+    <button id="btnSettings" class="round" aria-label="Settings" data-icon="gear"></button>
+    <div id="coverHint"><span data-icon="up"></span>Swipe up to open</div>
+  </section>
+
+  <div id="viewer"><img alt=""><div class="vbar"><button class="btn g" id="vDel" data-icon="trash">Remove from page</button><button class="btn" id="vClose" data-icon="x">Close</button></div></div>
+  <input type="file" id="imgPick" accept="image/*" hidden>
+  <div id="ring"></div>
+  <div id="scrim"></div>
+  <div id="sheet"><div class="grab"></div><div id="sheetBody"></div></div>
+  <div id="dialog"></div>
+  <div id="toast"></div>
+</div>
+<script src="crypto-js.js"></script>
+<script src="web.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
