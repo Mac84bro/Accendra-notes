@@ -24,7 +24,7 @@
     storageOk: storageOk,
     load: function () { return get(KEY) || ''; },
     save: function (s) { return put(KEY, s); },
-    version: function () { return '0.9.0 (iPhone test)|9'; },
+    version: function () { return '0.10.0 (iPhone test)|10'; },
     vaultCreate: function (pin) { if (!C) return false; vSalt = C.lib.WordArray.random(16); vKey = derive(pin, vSalt); return true; },
     vaultUnlock: function (pin, blob) {
       try {

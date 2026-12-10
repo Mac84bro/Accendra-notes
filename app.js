@@ -75,7 +75,9 @@
     alarm: '<circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 1.5M5 4 2.5 6.5M19 4l2.5 2.5"/>',
     back: '<path d="m15 6-6 6 6 6"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
-    insert: '<path d="M12 5v10M7 10l5 5 5-5M5 20h14"/>'
+    insert: '<path d="M12 5v10M7 10l5 5 5-5M5 20h14"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/>',
+    speaker: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24">' + (ICONS[n] || '') + '</svg>'; }
   function hydrateIcons(root) { $$('[data-icon]', root).forEach(function (el) { el.insertAdjacentHTML('afterbegin', ic(el.getAttribute('data-icon'))); el.removeAttribute('data-icon'); }); }
@@ -372,7 +374,7 @@
   // ---------- cover ----------
   var cover;
   function openBook() { cover.classList.remove('dragging'); cover.style.transform = ''; cover.style.opacity = ''; cover.classList.add('open'); renderTabs(); renderPage(); setSecure(); }
-  function closeBook() { commitEdits(); save(true); lockPrivate(true); cover.classList.remove('dragging'); cover.style.transform = ''; cover.style.opacity = ''; cover.classList.remove('open'); N.secureScreen(false); flipping = null; }
+  function closeBook() { stopVoice(); stopReading(); commitEdits(); save(true); lockPrivate(true); cover.classList.remove('dragging'); cover.style.transform = ''; cover.style.opacity = ''; cover.classList.remove('open'); N.secureScreen(false); flipping = null; }
   function coverDrag(p, reset) { // p: 0 = closed, 1 = open
     if (reset) { cover.classList.remove('dragging'); cover.style.transform = ''; cover.style.opacity = ''; return; }
     cover.classList.add('dragging'); cover.classList.remove('open');
@@ -482,7 +484,7 @@
     $('#fAuto').addEventListener('click', function () { saveSel(); openAutofill(); });
     $('#fImg').addEventListener('click', function () { saveSel(); pickImage(); });
     $('#fContact').addEventListener('click', function () { saveSel(); openContacts(true); });
-    $('#fDone').addEventListener('click', function () { if (document.activeElement) document.activeElement.blur(); bar.classList.remove('show'); });
+    $('#fDone').addEventListener('click', function () { stopVoice(); if (document.activeElement) document.activeElement.blur(); bar.classList.remove('show'); });
     $('#hiSwatch').style.background = D.hiColor;
   }
 
@@ -741,9 +743,19 @@
   var picking = false;
   var pickCb = null;
   function pickImage(cb) {
-    picking = true; pickCb = typeof cb === 'function' ? cb : null;
-    var inp = $('#imgPick'); inp.value = ''; inp.click();
-    setTimeout(function () { picking = false; }, 120000);
+    var callback = typeof cb === 'function' ? cb : null;
+    dialog({ title: 'Add a picture', ok: 'Cancel', cancel: false,
+      html: '<div class="srcpick"><button class="btn o" id="srcCam">' + ic('camera') + 'Take a photo</button><button class="btn g" id="srcGal">' + ic('image') + 'Choose from gallery</button></div>' });
+    function go(camera) {
+      finish(false);
+      picking = true; pickCb = callback;
+      var inp = $('#imgPick'); inp.value = '';
+      if (camera) inp.setAttribute('capture', 'environment'); else inp.removeAttribute('capture');
+      inp.click();
+      setTimeout(function () { picking = false; }, 120000);
+    }
+    $('#srcCam').addEventListener('click', function () { go(true); });
+    $('#srcGal').addEventListener('click', function () { go(false); });
   }
   function scaleImage(img, max, q) {
     var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
@@ -789,6 +801,151 @@
       var th = viewerThumb; closeViewer();
       dialog({ title: 'Remove this picture from the page?', ok: 'Remove', danger: true }).then(function (ok) { if (ok && th) { th.remove(); commitEdits(); } });
     });
+  }
+
+  // ---------- voice typing and read aloud ----------
+  var voiceOn = false, webRec = null, reading = false;
+  function pill(html) {
+    var el = $('#speechPill');
+    if (!html) { el.classList.remove('show'); return; }
+    el.innerHTML = html; el.classList.add('show'); hydrateIcons(el);
+  }
+  function voicePill(partial) {
+    pill('<span class="dot"></span><span class="pt">' + (partial ? esc(partial) : 'Listening… start talking') + '</span><button class="btn sm o" id="vStop">Stop</button>');
+    $('#vStop').addEventListener('click', stopVoice);
+  }
+  function startVoice() {
+    if (voiceOn) { stopVoice(); return; }
+    stopReading();
+    saveSel();
+    if (!activeBody()) { toast('Tap on the page where you want the words first'); return; }
+    if (window.Android && N.voiceMode) {
+      var m = N.voiceMode();
+      if (m === 'none') { toast('Voice typing needs the Google app on this phone'); return; }
+      voiceOn = true;
+      if (m === 'intent') picking = true; else voicePill('');
+      N.voiceStart();
+      return;
+    }
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast('Voice typing is not available here. Use the mic on your keyboard.'); return; }
+    voiceOn = true; voicePill('');
+    webRec = new SR(); webRec.continuous = true; webRec.interimResults = true; webRec.lang = navigator.language || 'en-US';
+    webRec.onresult = function (e) {
+      var interim = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var r = e.results[i];
+        if (r.isFinal) window.voiceEvent('final', r[0].transcript); else interim += r[0].transcript;
+      }
+      if (interim) window.voiceEvent('partial', interim);
+    };
+    webRec.onerror = function (e) { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') window.voiceEvent('denied', ''); };
+    webRec.onend = function () { if (voiceOn && webRec) { try { webRec.start(); } catch (x) { window.voiceEvent('end', ''); } } else window.voiceEvent('end', ''); };
+    try { webRec.start(); } catch (x) { voiceOn = false; pill(''); toast('Could not start voice typing'); }
+  }
+  function stopVoice() {
+    if (!voiceOn) return;
+    voiceOn = false; pill('');
+    if (window.Android && N.voiceStop) N.voiceStop();
+    if (webRec) { var r = webRec; webRec = null; try { r.stop(); } catch (x) {} }
+    commitEdits(); save();
+  }
+  // Puts spoken words at the cursor. "new line" and "new paragraph" start new lines.
+  function insertSpoken(t) {
+    t = String(t || '').replace(/\s*\b(new|next) paragraph\b\s*/gi, '\n\n').replace(/\s*\b(new|next) line\b\s*/gi, '\n');
+    if (!t.replace(/\s/g, '')) { if (/\n/.test(t)) { restoreSel(); t.split('').forEach(function () { document.execCommand('insertLineBreak'); }); saveSel(); commitEdits(); } return; }
+    restoreSel();
+    var b = activeBody(), sel = window.getSelection(), before = '';
+    if (b && sel.rangeCount) { var r = document.createRange(); r.selectNodeContents(b); r.setEnd(sel.getRangeAt(0).startContainer, sel.getRangeAt(0).startOffset); before = r.toString().replace(/ /g, ' '); }
+    var lines = t.split('\n');
+    lines.forEach(function (ln, i) {
+      if (i > 0) { document.execCommand('insertLineBreak'); before = ''; }
+      ln = ln.trim(); if (!ln) return;
+      var start = !before || /[.!?]\s*$/.test(before) || /\n\s*$/.test(before);
+      if (start) ln = ln.charAt(0).toUpperCase() + ln.slice(1);
+      ln = ln.replace(/([.!?]\s+)([a-z])/g, function (m, x, y) { return x + y.toUpperCase(); });
+      if (before && !/\s$/.test(before)) ln = ' ' + ln;
+      document.execCommand('insertText', false, ln);
+      before += ln;
+    });
+    saveSel(); commitEdits();
+  }
+  window.voiceEvent = function (type, text) {
+    if (type === 'final') { insertSpoken(text); if (voiceOn && !picking) voicePill(''); return; }
+    if (type === 'partial') { if (voiceOn) voicePill(text); return; }
+    if (type === 'ready') { if (voiceOn) voicePill(''); return; }
+    if (type === 'end') { picking = false; if (voiceOn) { voiceOn = false; pill(''); } return; }
+    voiceOn = false; picking = false; pill('');
+    if (webRec) { var r = webRec; webRec = null; try { r.abort(); } catch (x) {} }
+    if (type === 'denied') {
+      dialog({ title: 'Microphone is off', text: 'Voice typing needs permission to use the microphone. Turn it on for Accendra Notes in your phone settings.', ok: N.openAppSettings ? 'Open settings' : 'OK', cancel: N.openAppSettings ? 'Not now' : false })
+        .then(function (ok) { if (ok && N.openAppSettings) N.openAppSettings(); });
+    } else if (type === 'none') toast('Voice typing needs the Google app on this phone');
+    else if (text === 'network') toast('Voice typing needs an internet connection');
+    else toast('Voice typing stopped');
+  };
+
+  function speakable(p) {
+    var title = p.title || (p.items ? displayTitle(p).replace(' · ', ', ') : ''), body;
+    if (p.items) body = p.items.map(function (i) { var t = textOf(i.html); return t ? t + ['', ', done', ', crossed out'][i.state] + '.' : ''; }).filter(Boolean).join('\n');
+    else body = textOf((p.html || '').replace(/<br\s*\/?>|<\/div>|<\/li>/gi, '\n'));
+    return ((title ? title + '.\n' : '') + body).trim();
+  }
+  function readingPill() {
+    var rate = D.ttsRate || 1;
+    pill('<span class="spk" data-icon="speaker"></span><span class="pt">Reading aloud</span><button class="btn sm g" id="tRate">' + rate + '×</button><button class="btn sm o" id="tStop">Stop</button>');
+    $('#tStop').addEventListener('click', stopReading);
+    $('#tRate').addEventListener('click', function () {
+      var rates = [0.75, 1, 1.25, 1.5], i = rates.indexOf(D.ttsRate || 1);
+      D.ttsRate = rates[(i + 1) % rates.length]; save(); readAloud(true);
+    });
+  }
+  var lastRead = '';
+  function readAloud(again) {
+    commitEdits();
+    stopVoice();
+    var text = '';
+    if (again) text = lastRead;
+    else {
+      var s = window.getSelection();
+      if (s.rangeCount && !s.isCollapsed && editableOf(s.anchorNode)) text = s.toString();
+      if (!text.trim()) text = speakable(curPage());
+    }
+    text = text.replace(/[✓✗☐]/g, '').trim();
+    if (!text) { toast('There is nothing on this page to read'); return; }
+    lastRead = text;
+    var rate = D.ttsRate || 1;
+    if (window.Android && N.speak) { reading = true; readingPill(); N.speak(text, String(rate)); return; }
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { toast('Read aloud is not available here'); return; }
+    var ss = window.speechSynthesis; ss.cancel();
+    var parts = text.match(/[^.!?\n]+[.!?]*\s*|\n+/g) || [text], chunks = [], c = '';
+    parts.forEach(function (x) { if ((c + x).length > 220 && c) { chunks.push(c); c = ''; } c += x; });
+    if (c.trim()) chunks.push(c);
+    chunks = chunks.filter(function (x) { return x.trim(); });
+    reading = true; readingPill();
+    chunks.forEach(function (ch, i) {
+      var u = new SpeechSynthesisUtterance(ch); u.rate = rate;
+      if (i === chunks.length - 1) { u.onend = function () { window.ttsEvent('done'); }; }
+      u.onerror = function (e) { if (e.error !== 'interrupted' && e.error !== 'canceled') window.ttsEvent('done'); };
+      ss.speak(u);
+    });
+  }
+  function stopReading() {
+    if (!reading) return;
+    reading = false; pill('');
+    if (window.Android && N.stopSpeaking) N.stopSpeaking();
+    else if (window.speechSynthesis) window.speechSynthesis.cancel();
+  }
+  window.ttsEvent = function (type) {
+    if (!reading) return;
+    reading = false; pill('');
+    if (type === 'error') toast('Read aloud is not available. Check the phone\'s text-to-speech setting.');
+  };
+  function initSpeech() {
+    var el = $('#speechPill');
+    el.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    $('#fMic').addEventListener('click', startVoice);
+    $('#fSpeak').addEventListener('click', function () { saveSel(); readAloud(false); });
   }
 
   // ---------- margin stamps ----------
@@ -1498,6 +1655,7 @@
     commitEdits();
     openSheet('<div class="sh-title">Page</div>' +
       '<div class="row" id="mNew"><div class="ico">' + ic('plus') + '</div><div class="grow"><div class="t">New page at the end</div></div></div>' +
+      '<div class="row" id="mRead"><div class="ico">' + ic('speaker') + '</div><div class="grow"><div class="t">Read this page aloud</div></div></div>' +
       '<div class="row" id="mImg"><div class="ico">' + ic('image') + '</div><div class="grow"><div class="t">Add a picture</div></div></div>' +
       '<div class="row" id="mLabel"><div class="ico o">' + ic('tag') + '</div><div class="grow"><div class="t">Add a label</div></div></div>' +
       '<div class="row" id="mShare"><div class="ico">' + ic('share') + '</div><div class="grow"><div class="t">Share this page</div></div></div>' +
@@ -1510,6 +1668,7 @@
       newPage(cur.tab); save(); goTo(cur.tab, curPages().length - 1);
     });
     $('#mLabel').addEventListener('click', function () { closeSheet(); addLabel(); });
+    $('#mRead').addEventListener('click', function () { closeSheet(); readAloud(false); });
     $('#mImg').addEventListener('click', function () { closeSheet(); savedRange = null; pickImage(); });
     $('#mShare').addEventListener('click', function () { var p = curPage(); N.share(displayTitle(p), displayTitle(p) + '\n\n' + plainOf(p)); });
     $('#mInfo').addEventListener('click', function () { openMyInfo(false); });
@@ -1524,6 +1683,8 @@
   // ---------- back button & lifecycle (called from Android) ----------
   window.appBack = function () {
     if ($('#ring').classList.contains('show')) { stopRing(); return true; }
+    if (voiceOn) { stopVoice(); return true; }
+    if (reading) { stopReading(); return true; }
     if ($('#viewer').classList.contains('show')) { closeViewer(); return true; }
     if ($('#dialog').classList.contains('show')) { finish(false); return true; }
     if (sheetOpen()) { closeSheet(); return true; }
@@ -1540,7 +1701,7 @@
     stage = $('#stage');
     cur.tab = tabById(D.lastTab) && D.lastTab !== PRIVATE ? D.lastTab : D.tabs[0].id;
     cur.i = D.lastIndex[cur.tab] || 0;
-    initCover(); initFlip(); initPageEvents(); initMarginStamps(); initPictures(); initFormatBar(); initTabs();
+    initCover(); initFlip(); initPageEvents(); initMarginStamps(); initPictures(); initFormatBar(); initSpeech(); initTabs();
     $('#btnCover').addEventListener('click', closeBook);
     $('#btnSearch').addEventListener('click', function () { openSearch(''); });
     $('#btnBookmarks').addEventListener('click', openBookmarks);
